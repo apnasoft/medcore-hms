@@ -1,0 +1,13 @@
+node_modules/
+.next/
+.vercel/
+*.log
+build.log
+.env
+.env.local
+.env.*.local
+prisma/dev.db-journal
+tests/last-run.txt
+docs/__pycache__/
+__pycache__/
+*.pyc

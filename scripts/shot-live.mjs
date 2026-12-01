@@ -1,0 +1,12 @@
+﻿import { chromium } from "playwright-core";
+const browser = await chromium.launch({ executablePath: "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", headless: true });
+const ctx = await browser.newContext({ viewport: { width: 1440, height: 980 } });
+const page = await ctx.newPage();
+await page.goto("https://medcore-hms-nine.vercel.app/login", { waitUntil: "networkidle" });
+await page.fill("#email", "admin@sunrise.test");
+await page.fill("#password", "Password123!");
+await Promise.all([page.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 60000 }), page.click("button.btn")]);
+await page.waitForTimeout(1200);
+await page.screenshot({ path: "screenshots/live-vercel-dashboard.png" });
+console.log("live url:", page.url());
+await browser.close();

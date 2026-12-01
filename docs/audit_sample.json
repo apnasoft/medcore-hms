@@ -1,0 +1,38 @@
+[
+  {
+    "when": "28 Nov, 22:10",
+    "actor": "Aarav Sharma (PATIENT)",
+    "action": "auth.login",
+    "entity": "User"
+  },
+  {
+    "when": "28 Nov, 22:10",
+    "actor": "Priya Nair (DOCTOR)",
+    "action": "auth.login",
+    "entity": "User"
+  },
+  {
+    "when": "28 Nov, 22:10",
+    "actor": "Ananya Deshpande (HOSPITAL_ADMIN)",
+    "action": "auth.login",
+    "entity": "User"
+  },
+  {
+    "when": "28 Nov, 20:39",
+    "actor": "Neha Bhosale (PHARMACIST)",
+    "action": "prescription.dispense",
+    "entity": "Prescription"
+  },
+  {
+    "when": "28 Nov, 20:09",
+    "actor": "Rakesh Pawar (LAB_TECHNICIAN)",
+    "action": "lab.approve",
+    "entity": "LabOrder"
+  },
+  {
+    "when": "28 Nov, 19:09",
+    "actor": "Farhan Qureshi (RECEPTIONIST)",
+    "action": "auth.login",
+    "entity": "User"
+  }
+]

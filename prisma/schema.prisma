@@ -1,0 +1,396 @@
+// MedCore HMS — Prisma schema
+// SQLite is used for the self-contained demo. Every model that holds
+// hospital-scoped data carries hospitalId so the same schema runs unchanged on
+// PostgreSQL (swap the datasource provider + url), matching the PRD's
+// row-level multi-tenancy strategy.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Hospital {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  city      String
+  phone     String?
+  address   String?
+  bedCount  Int      @default(0)
+  verified  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  users       User[]
+  departments Department[]
+  doctors     Doctor[]
+  patients    Patient[]
+  appointments Appointment[]
+  medicines   Medicine[]
+  labTests    LabTest[]
+  invoices    Invoice[]
+  auditLogs   AuditLog[]
+  notifications Notification[]
+  medicalRecords MedicalRecord[]
+  labOrders   LabOrder[]
+  prescriptions Prescription[]
+}
+
+model Department {
+  id          String  @id @default(cuid())
+  hospitalId  String
+  hospital    Hospital @relation(fields: [hospitalId], references: [id])
+  name        String
+  description String?
+
+  doctors      Doctor[]
+  appointments Appointment[]
+
+  @@unique([hospitalId, name])
+  @@index([hospitalId])
+}
+
+model User {
+  id            String   @id @default(cuid())
+  hospitalId    String?
+  hospital      Hospital? @relation(fields: [hospitalId], references: [id])
+  email         String   @unique
+  passwordHash  String
+  fullName      String
+  role          String
+  phone         String?
+  isActive      Boolean  @default(true)
+  emailVerified Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  doctor        Doctor?
+  patient       Patient?
+  refreshTokens RefreshToken[]
+  notifications Notification[]
+  auditLogs     AuditLog[]
+
+  @@index([hospitalId, role])
+}
+
+model Doctor {
+  id                String  @id @default(cuid())
+  userId            String  @unique
+  user              User    @relation(fields: [userId], references: [id])
+  hospitalId        String
+  hospital          Hospital @relation(fields: [hospitalId], references: [id])
+  departmentId      String
+  department        Department @relation(fields: [departmentId], references: [id])
+  specialisation    String
+  qualification     String?
+  experienceYears   Int     @default(0)
+  consultationFeePaise Int  @default(50000)
+  bio               String?
+
+  appointments   Appointment[]
+  availability   DoctorAvailability[]
+  medicalRecords MedicalRecord[]
+  labOrders      LabOrder[]
+  prescriptions  Prescription[]
+
+  @@index([hospitalId, departmentId])
+}
+
+model DoctorAvailability {
+  id          String @id @default(cuid())
+  doctorId    String
+  doctor      Doctor @relation(fields: [doctorId], references: [id])
+  weekday     Int // 0 = Sunday … 6 = Saturday
+  startMinute Int // minutes from midnight
+  endMinute   Int
+  slotMinutes Int    @default(30)
+
+  @@index([doctorId, weekday])
+}
+
+model Patient {
+  id              String  @id @default(cuid())
+  userId          String  @unique
+  user            User    @relation(fields: [userId], references: [id])
+  hospitalId      String
+  hospital        Hospital @relation(fields: [hospitalId], references: [id])
+  mrn             String
+  dob             DateTime
+  gender          String
+  bloodGroup      String?
+  phone           String?
+  address         String?
+  allergies       String?
+  emergencyContact String?
+  createdAt       DateTime @default(now())
+
+  appointments   Appointment[]
+  medicalRecords MedicalRecord[]
+  invoices       Invoice[]
+  prescriptions  Prescription[]
+  labOrders      LabOrder[]
+
+  @@unique([hospitalId, mrn])
+  @@index([hospitalId])
+}
+
+model Appointment {
+  id           String   @id @default(cuid())
+  hospitalId   String
+  hospital     Hospital @relation(fields: [hospitalId], references: [id])
+  doctorId     String
+  doctor       Doctor   @relation(fields: [doctorId], references: [id])
+  patientId    String
+  patient      Patient  @relation(fields: [patientId], references: [id])
+  departmentId String
+  department   Department @relation(fields: [departmentId], references: [id])
+  startTime    DateTime
+  endTime      DateTime
+  status       String   @default("PENDING") // PENDING CONFIRMED IN_PROGRESS COMPLETED CANCELLED NO_SHOW
+  type         String   @default("CONSULTATION") // CONSULTATION EMERGENCY FOLLOW_UP
+  reason       String?
+  feePaise     Int      @default(0)
+  createdById  String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  medicalRecord MedicalRecord?
+  invoice       Invoice?
+
+  @@unique([doctorId, startTime])
+  @@index([hospitalId, startTime])
+  @@index([patientId, startTime])
+  @@index([status])
+}
+
+model MedicalRecord {
+  id            String   @id @default(cuid())
+  hospitalId    String
+  hospital      Hospital @relation(fields: [hospitalId], references: [id])
+  appointmentId String   @unique
+  appointment   Appointment @relation(fields: [appointmentId], references: [id])
+  patientId     String
+  patient       Patient  @relation(fields: [patientId], references: [id])
+  doctorId      String
+  doctor        Doctor   @relation(fields: [doctorId], references: [id])
+  chiefComplaint String
+  symptoms      String?
+  diagnosis     String
+  icd10         String?
+  treatmentPlan String?
+  notes         String?
+  bmi           Float?
+  vitals        String? // JSON: bp, pulse, temperatureC, spo2, heightCm, weightKg
+  allergies     String?
+  followUpDate  DateTime?
+  createdAt     DateTime @default(now())
+
+  prescriptions Prescription[]
+  labOrders     LabOrder[]
+
+  @@index([hospitalId, patientId])
+}
+
+model Prescription {
+  id              String   @id @default(cuid())
+  hospitalId      String
+  hospital        Hospital @relation(fields: [hospitalId], references: [id])
+  medicalRecordId String
+  medicalRecord   MedicalRecord @relation(fields: [medicalRecordId], references: [id])
+  patientId       String
+  patient         Patient  @relation(fields: [patientId], references: [id])
+  doctorId        String
+  doctor          Doctor   @relation(fields: [doctorId], references: [id])
+  status          String   @default("ISSUED") // ISSUED DISPENSED
+  createdAt       DateTime @default(now())
+
+  items PrescriptionItem[]
+
+  @@index([hospitalId, patientId])
+}
+
+model PrescriptionItem {
+  id             String @id @default(cuid())
+  prescriptionId String
+  prescription   Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+  medicineId     String?
+  medicineName   String
+  form           String @default("tablet")
+  dosage         String
+  frequency      String
+  durationDays   Int    @default(5)
+  quantity       Int    @default(1)
+  instructions   String?
+}
+
+model Medicine {
+  id             String @id @default(cuid())
+  hospitalId     String
+  hospital       Hospital @relation(fields: [hospitalId], references: [id])
+  name           String
+  form           String @default("tablet")
+  strength       String?
+  unitPricePaise Int    @default(0)
+  mrpPaise       Int    @default(0)
+  reorderLevel   Int    @default(20)
+  manufacturer   String?
+
+  batches MedicineBatch[]
+
+  @@index([hospitalId, name])
+}
+
+model MedicineBatch {
+  id             String   @id @default(cuid())
+  medicineId     String
+  medicine       Medicine @relation(fields: [medicineId], references: [id])
+  batchNo        String
+  mfgDate        DateTime
+  expiryDate     DateTime
+  quantity       Int
+  unitCostPaise  Int      @default(0)
+  mrpPaise       Int      @default(0)
+  quarantined    Boolean  @default(false)
+
+  @@index([medicineId, expiryDate])
+}
+
+model LabTest {
+  id          String @id @default(cuid())
+  hospitalId  String
+  hospital    Hospital @relation(fields: [hospitalId], references: [id])
+  name        String
+  code        String
+  category    String @default("Pathology")
+  pricePaise  Int    @default(0)
+  unit        String?
+  refLow      Float?
+  refHigh     Float?
+  refText     String?
+
+  orders LabOrder[]
+
+  @@unique([hospitalId, code])
+}
+
+model LabOrder {
+  id              String @id @default(cuid())
+  hospitalId      String
+  hospital        Hospital @relation(fields: [hospitalId], references: [id])
+  medicalRecordId String?
+  medicalRecord   MedicalRecord? @relation(fields: [medicalRecordId], references: [id])
+  patientId       String
+  patient         Patient @relation(fields: [patientId], references: [id])
+  doctorId        String
+  doctor          Doctor  @relation(fields: [doctorId], references: [id])
+  testId          String
+  test            LabTest @relation(fields: [testId], references: [id])
+  status          String  @default("ORDERED") // ORDERED SAMPLE_COLLECTED RESULT_UPLOADED APPROVED
+  sampleType      String?
+  resultValue     Float?
+  resultUnit      String?
+  flag            String? // NORMAL HIGH LOW
+  resultNotes     String?
+  reportedById    String?
+  approvedById    String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([hospitalId, status])
+}
+
+model Invoice {
+  id            String  @id @default(cuid())
+  hospitalId    String
+  hospital      Hospital @relation(fields: [hospitalId], references: [id])
+  patientId     String
+  patient       Patient @relation(fields: [patientId], references: [id])
+  appointmentId String? @unique
+  appointment   Appointment? @relation(fields: [appointmentId], references: [id])
+  number        String  @unique
+  status        String  @default("DRAFT") // DRAFT ISSUED PARTIALLY_PAID PAID VOID
+  subtotalPaise Int     @default(0)
+  taxPaise      Int     @default(0)
+  totalPaise    Int     @default(0)
+  paidPaise     Int     @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  items    InvoiceItem[]
+  payments Payment[]
+
+  @@index([hospitalId, status])
+}
+
+model InvoiceItem {
+  id             String  @id @default(cuid())
+  invoiceId      String
+  invoice        Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  description    String
+  category       String  @default("CONSULTATION") // CONSULTATION LAB PHARMACY ROOM OTHER
+  quantity       Int     @default(1)
+  unitPricePaise Int     @default(0)
+  amountPaise    Int     @default(0)
+  referenceId    String?
+}
+
+model Payment {
+  id          String   @id @default(cuid())
+  invoiceId   String
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id])
+  amountPaise Int
+  method      String   @default("CARD") // CARD UPI CASH INSURANCE
+  reference   String?
+  status      String   @default("SUCCEEDED")
+  createdAt   DateTime @default(now())
+}
+
+model Notification {
+  id         String   @id @default(cuid())
+  hospitalId String
+  hospital   Hospital @relation(fields: [hospitalId], references: [id])
+  userId     String
+  user       User     @relation(fields: [userId], references: [id])
+  channel    String   @default("IN_APP") // IN_APP EMAIL SMS
+  title      String
+  body       String
+  entityType String?
+  entityId   String?
+  readAt     DateTime?
+  createdAt  DateTime @default(now())
+
+  @@index([userId, readAt])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  hospitalId String?
+  hospital   Hospital? @relation(fields: [hospitalId], references: [id])
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id])
+  action     String
+  entityType String
+  entityId   String?
+  ip         String?
+  metadata   String?
+  createdAt  DateTime @default(now())
+
+  @@index([hospitalId, createdAt])
+}
+
+model RefreshToken {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id])
+  tokenHash    String   @unique
+  deviceId     String   @default("web")
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  replacedBy   String?
+  createdAt    DateTime @default(now())
+
+  @@index([userId])
+}
